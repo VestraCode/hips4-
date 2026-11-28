@@ -17,28 +17,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake build-essential clang lld llvm wget unzip libssl-dev
 
-      - name: Install OpenOrbis Toolchain
+      - name: Download OpenOrbis Toolchain
         run: |
-          git clone https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git
-          cd OpenOrbis-PS4-Toolchain
-          sudo ./install.sh
-          echo "OO_PS4_TOOLCHAIN=$(pwd)" >> $GITHUB_ENV
-          echo "PS4SDK=$(pwd)" >> $GITHUB_ENV
+          # Качаем готовый архив, а не клонируем репозиторий
+          wget https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.2/toolchain-linux.tar.gz
+          tar -xzf toolchain-linux.tar.gz
+          
+          # Переименовываем папку (на всякий случай) и задаем переменные
+          mv OpenOrbis-PS4-Toolchain toolchain
+          echo "OO_PS4_TOOLCHAIN=$(pwd)/toolchain" >> $GITHUB_ENV
+          echo "PS4SDK=$(pwd)/toolchain" >> $GITHUB_ENV
 
       - name: Build ELF
         run: |
           $OO_PS4_TOOLCHAIN/bin/clang -target x86_64-sie-ps4 -DORBIS -O2 -Wall -Werror -c src/main.c -o main.o
           $OO_PS4_TOOLCHAIN/bin/ld.lld main.o -o helloworld.elf
 
-      - name: Create Fake PKG (Test)
+      - name: Create Fake PKG
         run: |
           mkdir -p pkg_build/Sc0
           cp helloworld.elf pkg_build/Sc0/eboot.bin
-          
-          # Создаем пустой param.sfo (заглушка)
           touch pkg_build/Sc0/param.sfo
           
-          # Пытаемся собрать PKG
           $OO_PS4_TOOLCHAIN/bin/ps4-pkg-tool --create pkg_build helloworld.pkg || echo "PKG failed, but ELF is OK"
 
       - name: Upload Artifacts
