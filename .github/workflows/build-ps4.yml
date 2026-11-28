@@ -12,16 +12,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake build-essential clang lld llvm wget unzip
+          sudo apt-get install -y cmake build-essential clang lld llvm wget unzip libssl-dev
 
-      - name: Download OpenOrbis Toolchain
+      - name: Install OpenOrbis Toolchain
         run: |
-          wget https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.1/toolchain-linux.tar.gz
-          tar -xzf toolchain-linux.tar.gz
-          echo "OO_PS4_TOOLCHAIN=$(pwd)/OpenOrbis-PS4-Toolchain" >> $GITHUB_ENV
+          git clone https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git
+          cd OpenOrbis-PS4-Toolchain
+          git clone https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain-Packages.git
+          sudo ./install.sh
+          echo "OO_PS4_TOOLCHAIN=$(pwd)" >> $GITHUB_ENV
+          echo "PS4SDK=$(pwd)" >> $GITHUB_ENV
 
       - name: Build ELF
         run: |
@@ -30,19 +33,18 @@ jobs:
 
       - name: Create Fake PKG
         run: |
-          # Скачиваем скрипт для сборки PKG
-          wget https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.1/pkg.tar.gz
-          tar -xzf pkg.tar.gz
-          
-          # Подготавливаем структуру папок для PKG
           mkdir -p pkg_build/Sc0
           cp helloworld.elf pkg_build/Sc0/eboot.bin
           
-          # Создаем фейковый PKG
-          $OO_PS4_TOOLCHAIN/bin/ps4-pkg-tool pkg_build helloworld.pkg
+          # Создаем базовый param.sfo с помощью утилиты из тулкита
+          $OO_PS4_TOOLCHAIN/bin/make_fself pkg_build/Sc0/eboot.bin pkg_build/Sc0/eboot.bin
+          
+          # Собираем PKG (используя встроенный в тулкит инструмент)
+          $OO_PS4_TOOLCHAIN/bin/ps4-pkg-tool --create pkg_build helloworld.pkg
 
       - name: Upload PKG artifact
         uses: actions/upload-artifact@v4
         with:
           name: PS4-HelloWorld-PKG
           path: helloworld.pkg
+          if-no-files-found: warn
