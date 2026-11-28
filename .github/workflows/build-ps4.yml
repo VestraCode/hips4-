@@ -1,0 +1,48 @@
+name: Build PS4 PKG
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential clang lld llvm wget unzip
+
+      - name: Download OpenOrbis Toolchain
+        run: |
+          wget https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.1/toolchain-linux.tar.gz
+          tar -xzf toolchain-linux.tar.gz
+          echo "OO_PS4_TOOLCHAIN=$(pwd)/OpenOrbis-PS4-Toolchain" >> $GITHUB_ENV
+
+      - name: Build ELF
+        run: |
+          $OO_PS4_TOOLCHAIN/bin/clang -target x86_64-sie-ps4 -DORBIS -O2 -Wall -Werror -c src/main.c -o main.o
+          $OO_PS4_TOOLCHAIN/bin/ld.lld main.o -o helloworld.elf
+
+      - name: Create Fake PKG
+        run: |
+          # Скачиваем скрипт для сборки PKG
+          wget https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.1/pkg.tar.gz
+          tar -xzf pkg.tar.gz
+          
+          # Подготавливаем структуру папок для PKG
+          mkdir -p pkg_build/Sc0
+          cp helloworld.elf pkg_build/Sc0/eboot.bin
+          
+          # Создаем фейковый PKG
+          $OO_PS4_TOOLCHAIN/bin/ps4-pkg-tool pkg_build helloworld.pkg
+
+      - name: Upload PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-HelloWorld-PKG
+          path: helloworld.pkg
